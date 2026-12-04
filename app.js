@@ -9,7 +9,6 @@ const PALETTE = ['#c0673f','#7d9a78','#c9a043','#8e6a8a','#5f7a96','#c98b86','#6
 const BOLD = {'#c0673f':'#e0491b','#7d9a78':'#2e9e4a','#c9a043':'#f0a500','#8e6a8a':'#9b2fae','#5f7a96':'#1f6fd1','#c98b86':'#e8457a','#6b8f8a':'#0f9b8e','#a3784f':'#c2621a'};
 const DEFAULT_TAGLINE = 'the year of finishing';
 const DEMO_KEY = 'planner-2027-demo';
-const LEGACY_KEY = 'compass-2027';   // where version 1 saved goals in the browser
 
 const bold = c => BOLD[c] || c;
 const uuid = () => crypto.randomUUID();
@@ -38,6 +37,7 @@ const goal = id => state.goals.find(g => g.id === id);
 const progress = g => g.status === 'done' ? 1 : (g.milestones.length ? g.milestones.filter(m => m.done).length / g.milestones.length : 0);
 const activeCount = () => state.goals.filter(g => g.status === 'active').length;
 const limit = () => state.profile.activeLimit;
+const exTag = g => g.isDemo ? ' <span class="ex">(example)</span>' : '';
 
 /* ================= demo data ================= */
 function demoData(){
@@ -75,10 +75,6 @@ function normalize(data){
   });
   const lim = parseInt(data.activeLimit ?? data.profile?.activeLimit);
   return {categories, goals, activeLimit: lim >= 1 && lim <= 20 ? lim : null};
-}
-
-function legacyData(){
-  try { const d = JSON.parse(localStorage.getItem(LEGACY_KEY)); return d?.goals?.length ? d : null; } catch { return null; }
 }
 
 /* ================= stores ================= */
@@ -256,7 +252,7 @@ function renderRoadmap(){
         ? `<span class="unsched">someday — not scheduled yet</span>`
         : `<div class="bar ${g.status}" data-id="${g.id}" style="left:${g.start / 12 * 100}%;width:${(g.end - g.start + 1) / 12 * 100}%">
              <div class="fill" style="width:${progress(g) * 100}%"></div><span class="lbl">${lbl}</span></div>`;
-      html += `<div class="glabel" data-id="${g.id}" style="--c:${c.color};--b:${bold(c.color)}"><span class="bd"></span><span class="t">${esc(g.title || 'Untitled goal')}</span>${g.status !== 'planned' ? `<span class="chip ${g.status}">${STATUS_LABEL[g.status]}</span>` : ''}</div>
+      html += `<div class="glabel" data-id="${g.id}" style="--c:${c.color};--b:${bold(c.color)}"><span class="bd"></span><span class="t">${esc(g.title || 'Untitled goal')}${exTag(g)}</span>${g.status !== 'planned' ? `<span class="chip ${g.status}">${STATUS_LABEL[g.status]}</span>` : ''}</div>
         <div class="track" style="--c:${c.color}">${bar}${todayPct !== null ? `<div class="today" style="left:${todayPct}%"></div>` : ''}</div>`;
     }
   }
@@ -279,7 +275,7 @@ function renderCategories(){
     html += `<div class="card" style="--c:${c.color}">
       <div class="cover"><h3><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${bold(c.color)};margin-right:10px;vertical-align:middle"></span>${esc(c.name)}</h3>
         <span><span class="pct">${pct}%</span><button class="edit" data-rename="${c.id}">Rename</button><button class="edit" data-delcat="${c.id}">Delete</button></span></div>
-      <ul>${gs.map(g => `<li data-id="${g.id}"><span class="t">${esc(g.title || 'Untitled goal')}</span>
+      <ul>${gs.map(g => `<li data-id="${g.id}"><span class="t">${esc(g.title || 'Untitled goal')}${exTag(g)}</span>
         <span class="chip ${g.status}">${STATUS_LABEL[g.status]}</span>
         <span class="mini"><i style="width:${progress(g) * 100}%"></i></span></li>`).join('') || '<li style="cursor:default;color:var(--muted);font-style:italic">No goals yet</li>'}</ul>
       <button class="add" data-cat="${c.id}">+ add a goal here</button>
@@ -336,6 +332,7 @@ function renderDrawer(){
   d.style.setProperty('--c', cat(g.categoryId).color);
   d.innerHTML = `
     <button class="close" id="dClose" aria-label="Close">×</button>
+ ${g.isDemo ? '<div class="hint" style="margin:0 0 6px">Example goal — edit anything and it becomes yours.</div>' : ''}
     <input class="title" id="dTitle" value="${esc(g.title)}" placeholder="Goal name" maxlength="120">
     <div class="field"><label>Status</label>
       <div class="seg" id="dStatus">${STATUSES.map(s => `<button data-s="${s}" class="${g.status === s ? 'on' : ''}">${STATUS_LABEL[s]}</button>`).join('')}</div>
@@ -436,7 +433,6 @@ function showSignIn(){
 }
 
 function showOnboarding(){
-  const legacy = legacyData();
   openModal(`
     <h2>Welcome</h2>
     <p>Let's set up your ${YEAR}. Your goals are private — only you can see them.</p>
@@ -445,23 +441,20 @@ function showOnboarding(){
       <input type="text" id="onbName" required maxlength="40" placeholder="What should we call you?">
       <label class="lab" for="onbTag">Your theme for the year</label>
       <input type="text" id="onbTag" maxlength="60" value="${DEFAULT_TAGLINE}">
-      ${legacy ? `
-        <label class="choice"><input type="radio" name="start" value="legacy" checked><span>Bring in the ${legacy.goals.length} goals saved in this browser<small>From the earlier, signed-out version of this planner.</small></span></label>
-        <label class="choice"><input type="radio" name="start" value="demo"><span>Start with 3 example goals<small>Easy to clear once you've seen how it works.</small></span></label>` : ''}
+      <p style="margin-top:4px">You'll start with 3 example goals to show how it works — clear them whenever you're ready.</p>
       <div class="actions"><button class="primary" id="onbBtn">Start planning</button></div>
     </form>`, {closable:false});
   $('onbForm').onsubmit = async e => {
     e.preventDefault();
-    const choice = document.querySelector('input[name=start]:checked')?.value || 'demo';
-    const seed = choice === 'legacy' ? normalize(legacy) : demoData();
-    state.profile = {displayName:$('onbName').value.trim(), tagline:$('onbTag').value.trim() || DEFAULT_TAGLINE, activeLimit:seed.activeLimit || 4};
+    const seed = demoData();
+    state.profile = {displayName:$('onbName').value.trim(), tagline:$('onbTag').value.trim() || DEFAULT_TAGLINE, activeLimit:4};
     state.categories = seed.categories; state.goals = seed.goals;
     $('onbBtn').disabled = true; $('onbBtn').textContent = 'Setting up…';
     try {
       await store.saveProfile(state.profile);
       await store.replaceAll(state);
       closeModal(); render();
-      if (choice === 'legacy') toast(`Brought in ${state.goals.length} goals. Welcome, ${state.profile.displayName}!`);
+      toast(`Welcome, ${state.profile.displayName}!`);
     } catch (err) {
       console.error(err); toast("Couldn't set up your planner — please try again.");
       $('onbBtn').disabled = false; $('onbBtn').textContent = 'Start planning';
