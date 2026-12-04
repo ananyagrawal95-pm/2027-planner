@@ -1,0 +1,5 @@
+.claude/
+.DS_Store
+my-goals.json
+*.backup.json
+compass-2027-backup-*.json
