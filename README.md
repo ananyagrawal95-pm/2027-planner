@@ -74,7 +74,7 @@ flowchart TD
 ## How it works today
 
 ```mermaid
-flowchart LR
+flowchart TB
     You(["You<br/>phone or laptop"])
 
     subgraph Browser["The app, running in your browser"]
