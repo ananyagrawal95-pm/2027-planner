@@ -164,3 +164,18 @@
 .card:hover .cover .edit{opacity:1}
 .loading{padding:80px;text-align:center;color:var(--muted);font-family:var(--serif);font-style:italic;font-size:18px}
 .ex{color:var(--muted);font-style:italic;font-family:var(--serif);font-size:.95em}
+
+/* ---------- admin ---------- */
+.back{color:var(--muted);text-decoration:none;text-transform:none;letter-spacing:0;font-size:13px}
+.back:hover{color:var(--ink)}
+table.users{width:100%;border-collapse:collapse;font-size:13px}
+table.users th{text-align:left;font-weight:500;font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);padding:6px 10px 10px;border-bottom:1px solid var(--line)}
+table.users td{padding:12px 10px;border-bottom:1px solid var(--line)}
+table.users tr:last-child td{border-bottom:none}
+table.users .num{text-align:right}
+table.users .del:hover{border-color:var(--warn);color:var(--warn)}
+
+/* profile / sign-in sits at the top right, stats below it */
+header{align-items:stretch}
+.hright{display:flex;flex-direction:column;align-items:flex-end;justify-content:space-between;gap:18px}
+.hright .who{min-height:34px}

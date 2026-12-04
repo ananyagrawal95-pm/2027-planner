@@ -32,6 +32,7 @@ let state = null;           // { profile:{displayName,tagline,activeLimit}, cate
 let view = location.hash === '#categories' ? 'categories' : 'roadmap';
 let openId = null;
 let newCatColor = PALETTE[5];
+let isAdmin = false;
 
 const cat = id => state.categories.find(c => c.id === id) || {name:'—', color:'#999'};
 const goal = id => state.goals.find(g => g.id === id);
@@ -221,6 +222,7 @@ function renderWho(){
       <button data-act="profile">Edit profile</button>
       <button data-act="export">Back up (download)</button>
       <button data-act="import">Restore from backup…</button>
+      ${isAdmin ? '<button data-act="admin">Admin · manage people</button>' : ''}
       <button data-act="signout">Sign out</button>
     </div>`;
   $('avatarBtn').onclick = e => { e.stopPropagation(); $('menu').classList.toggle('open'); };
@@ -538,6 +540,7 @@ document.addEventListener('click', e => {
     case 'export': return exportBackup();
     case 'import': return $('importFile').click();
     case 'signout': return sb.auth.signOut();
+    case 'admin': location.href = 'admin.html'; return;
   }
 });
 $('main').addEventListener('click', e => {
@@ -567,7 +570,8 @@ async function startUser(u){
   closeModal(); closeDrawer();
   $('main').innerHTML = '<div class="loading">Loading your year…</div>';
   try {
-    const loaded = await store.load();
+    const [loaded, adm] = await Promise.all([store.load(), sb.rpc('is_admin')]);
+    isAdmin = adm.data === true;
     state = {...loaded, profile: loaded.profile || {displayName:'', tagline:DEFAULT_TAGLINE, activeLimit:4}};
     render();
     if (!loaded.profile) showOnboarding();
