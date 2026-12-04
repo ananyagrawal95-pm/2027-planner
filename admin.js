@@ -42,21 +42,18 @@ function render(){
   const week = Date.now() - 7 * 864e5;
   const active = users.filter(u => u.last_sign_in_at && new Date(u.last_sign_in_at) > week).length;
   const newThisWeek = users.filter(u => new Date(u.created_at) > week).length;
-  const goals = users.reduce((s, u) => s + Number(u.goal_count), 0);
   $('stats').innerHTML = `
     <div class="stat"><b>${users.length}</b><span>People</span></div>
     <div class="stat"><b>${active}</b><span>Signed in · 7 days</span></div>
-    <div class="stat"><b>${newThisWeek}</b><span>New · 7 days</span></div>
-    <div class="stat"><b>${goals}</b><span>Goals</span></div>`;
+    <div class="stat"><b>${newThisWeek}</b><span>New · 7 days</span></div>`;
 
-  $('main').innerHTML = `<div class="road"><table class="users">
-    <thead><tr><th>Name</th><th>Email</th><th>Joined</th><th>Last sign-in</th><th class="num">Goals</th><th></th></tr></thead>
+  $('main').innerHTML = `<p class="sub" style="margin:0 0 12px">Goals are end-to-end encrypted — this page can't see them, and neither can you.</p><div class="road"><table class="users">
+    <thead><tr><th>Name</th><th>Email</th><th>Joined</th><th>Last sign-in</th><th></th></tr></thead>
     <tbody>${users.map(u => `<tr>
       <td>${u.display_name ? esc(u.display_name) : '<span class="ex">not set up yet</span>'}${u.is_admin ? ' <span class="chip active">Admin</span>' : ''}</td>
       <td>${esc(u.email)}</td>
       <td>${fmtDate(u.created_at)}</td>
       <td title="${u.last_sign_in_at ? new Date(u.last_sign_in_at).toLocaleString() : ''}">${ago(u.last_sign_in_at)}</td>
-      <td class="num">${u.goal_count}</td>
       <td class="num">${u.is_admin ? '' : `<button class="ghost del" data-id="${u.id}">Delete</button>`}</td>
     </tr>`).join('')}</tbody></table></div>`;
 }
@@ -64,7 +61,7 @@ function render(){
 document.addEventListener('click', async e => {
   const b = e.target.closest('.del'); if (!b) return;
   const u = users.find(x => x.id === b.dataset.id);
-  if (!confirm(`Permanently delete ${u.email}?\n\nTheir account, profile and ${u.goal_count} goal${u.goal_count == 1 ? '' : 's'} will be removed. This can't be undone.`)) return;
+  if (!confirm(`Permanently delete ${u.email}?\n\nTheir account, profile and all their goals will be removed. This can't be undone.`)) return;
   b.disabled = true; b.textContent = 'Deleting…';
   const { error } = await sb.rpc('admin_delete_user', { target: u.id });
   if (error) { toast(error.message); b.disabled = false; b.textContent = 'Delete'; return; }

@@ -94,3 +94,10 @@ create policy "own goals" on public.goals
   );
 
 grant select, insert, update, delete on public.profiles, public.categories, public.goals to authenticated;
+
+-- ---------- end-to-end encryption columns (same as encryption.sql) ----------
+alter table public.profiles
+  add column if not exists dek_pass     text,
+  add column if not exists dek_recovery text;
+alter table public.categories add column if not exists secret text;
+alter table public.goals      add column if not exists secret text;

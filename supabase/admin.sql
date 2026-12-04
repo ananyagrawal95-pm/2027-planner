@@ -24,7 +24,8 @@ as $$
   select exists (select 1 from public.admins where user_id = (select auth.uid()));
 $$;
 
--- Every account, newest first, with a little context.
+-- Every account, newest first. Deliberately no goal data: goals are private (and encrypted).
+drop function if exists public.admin_list_users();
 create or replace function public.admin_list_users()
 returns table (
   id               uuid,
@@ -32,7 +33,6 @@ returns table (
   display_name     text,
   created_at       timestamptz,
   last_sign_in_at  timestamptz,
-  goal_count       bigint,
   is_admin         boolean
 )
 language plpgsql stable security definer set search_path = ''
@@ -43,7 +43,6 @@ begin
   end if;
   return query
     select u.id, u.email::text, coalesce(p.display_name, ''), u.created_at, u.last_sign_in_at,
-           (select count(*) from public.goals g where g.user_id = u.id),
            exists (select 1 from public.admins a where a.user_id = u.id)
     from auth.users u
     left join public.profiles p on p.id = u.id

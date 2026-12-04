@@ -1,4 +1,5 @@
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+import { createKeys, unlockWithPassphrase, unlockWithRecoveryKey, rewrapPassphrase, seal, unseal, rememberKey, recallKey, forgetKey } from './crypto.js';
 
 /* ================= constants & helpers ================= */
 const YEAR = 2027;
@@ -22,6 +23,9 @@ let sb = null;
 if (configured) {
   const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
   sb = createClient(SUPABASE_URL, SUPABASE_KEY);
+  // Show "Continue with Google" only once it's switched on in Supabase.
+  fetch(`${SUPABASE_URL}/auth/v1/settings`, {headers:{apikey:SUPABASE_KEY}})
+    .then(r => r.json()).then(s => { googleEnabled = !!s.external?.google; }).catch(() => {});
 }
 
 /* ================= app state ================= */
@@ -33,6 +37,9 @@ let view = location.hash === '#categories' ? 'categories' : 'roadmap';
 let openId = null;
 let newCatColor = PALETTE[5];
 let isAdmin = false;
+let dataKey = null;         // this person's decryption key, once unlocked (never leaves the browser)
+let profileRow = null;      // raw profile row, including the wrapped keys
+let googleEnabled = false;
 
 const cat = id => state.categories.find(c => c.id === id) || {name:'—', color:'#999'};
 const goal = id => state.goals.find(g => g.id === id);
@@ -93,38 +100,51 @@ const LocalStore = {
 };
 
 // Signed in: rows in Supabase, protected by Row Level Security (see supabase/schema.sql).
+// Goal and category contents are end-to-end encrypted: only `secret` (ciphertext) is stored.
+// Status, months, colour and order stay readable so the database can keep them consistent.
 function SupabaseStore(u){
   const ok = ({error}) => { if (error) throw error; };
-  const goalRow = g => ({id:g.id, category_id:g.categoryId, title:g.title, status:g.status, start_month:g.start, end_month:g.end,
-    done_means:g.doneMeans || '', notes:g.notes || '', milestones:g.milestones, is_demo:!!g.isDemo, position:g.position || 0});
-  const goalFrom = r => ({id:r.id, categoryId:r.category_id, title:r.title, status:r.status, start:r.start_month, end:r.end_month,
-    doneMeans:r.done_means, notes:r.notes, milestones:r.milestones || [], isDemo:r.is_demo, position:r.position});
-  const catRow = c => ({id:c.id, name:c.name, color:c.color, position:c.position || 0});
+  const goalRow = async g => ({id:g.id, category_id:g.categoryId, status:g.status, start_month:g.start, end_month:g.end,
+    is_demo:!!g.isDemo, position:g.position || 0, title:'', done_means:'', notes:'', milestones:[],
+    secret: await seal(dataKey, {title:g.title, doneMeans:g.doneMeans || '', notes:g.notes || '', milestones:g.milestones})});
+  const catRow = async c => ({id:c.id, color:c.color, position:c.position || 0, name:'', secret: await seal(dataKey, {name:c.name})});
+  // Rows saved before encryption existed are read as plain text and flagged, so they get encrypted on load.
+  const goalFrom = async r => {
+    const base = {id:r.id, categoryId:r.category_id, status:r.status, start:r.start_month, end:r.end_month, isDemo:r.is_demo, position:r.position};
+    return r.secret ? {...base, ...await unseal(dataKey, r.secret)}
+      : {...base, title:r.title, doneMeans:r.done_means, notes:r.notes, milestones:r.milestones || [], plain:true};
+  };
+  const catFrom = async r => r.secret
+    ? {id:r.id, color:r.color, position:r.position, ...await unseal(dataKey, r.secret)}
+    : {id:r.id, name:r.name, color:r.color, position:r.position, plain:true};
   return {
+    async loadProfile(){
+      const p = await sb.from('profiles').select('*').eq('id', u.id).maybeSingle();
+      if (p.error) throw p.error;
+      return p.data;
+    },
     async load(){
-      const [p, c, g] = await Promise.all([
-        sb.from('profiles').select('*').eq('id', u.id).maybeSingle(),
+      const [c, g] = await Promise.all([
         sb.from('categories').select('*').order('position').order('created_at'),
         sb.from('goals').select('*').order('position').order('created_at'),
       ]);
-      for (const r of [p, c, g]) if (r.error) throw r.error;
-      return {
-        profile: p.data ? {displayName:p.data.display_name, tagline:p.data.tagline, activeLimit:p.data.active_limit} : null,
-        categories: c.data.map(r => ({id:r.id, name:r.name, color:r.color, position:r.position})),
-        goals: g.data.map(goalFrom),
-      };
+      for (const r of [c, g]) if (r.error) throw r.error;
+      return {categories: await Promise.all(c.data.map(catFrom)), goals: await Promise.all(g.data.map(goalFrom))};
     },
-    async saveGoal(g){ ok(await sb.from('goals').upsert(goalRow(g))); },
+    async saveGoal(g){ ok(await sb.from('goals').upsert(await goalRow(g))); },
     async deleteGoal(id){ ok(await sb.from('goals').delete().eq('id', id)); },
     async deleteGoals(list){ if (list.length) ok(await sb.from('goals').delete().in('id', list)); },
-    async saveCategory(c){ ok(await sb.from('categories').upsert(catRow(c))); },
+    async saveCategory(c){ ok(await sb.from('categories').upsert(await catRow(c))); },
     async deleteCategory(id){ ok(await sb.from('categories').delete().eq('id', id)); },   // its goals go too (on delete cascade)
-    async saveProfile(p){ ok(await sb.from('profiles').upsert({id:u.id, display_name:p.displayName, tagline:p.tagline, active_limit:p.activeLimit})); },
-    async replaceAll(s){
+    async saveProfile(p, keys = {}){
+      ok(await sb.from('profiles').upsert({id:u.id, display_name:p.displayName, tagline:p.tagline, active_limit:p.activeLimit, ...keys}));
+    },
+    async saveKeys(keys){ ok(await sb.from('profiles').update(keys).eq('id', u.id)); },
+    async replaceAll(st){
       ok(await sb.from('goals').delete().eq('user_id', u.id));
       ok(await sb.from('categories').delete().eq('user_id', u.id));
-      if (s.categories.length) ok(await sb.from('categories').insert(s.categories.map(catRow)));
-      if (s.goals.length) ok(await sb.from('goals').insert(s.goals.map(goalRow)));
+      if (st.categories.length) ok(await sb.from('categories').insert(await Promise.all(st.categories.map(catRow))));
+      if (st.goals.length) ok(await sb.from('goals').insert(await Promise.all(st.goals.map(goalRow))));
     },
   };
 }
@@ -220,6 +240,7 @@ function renderWho(){
     <div class="menu" id="menu">
       <div class="me"><b>${esc(state.profile.displayName || 'You')}</b>${esc(user.email)}</div>
       <button data-act="profile">Edit profile</button>
+      <button data-act="passphrase">Change passphrase</button>
       <button data-act="export">Back up (download)</button>
       <button data-act="import">Restore from backup…</button>
       ${isAdmin ? '<button data-act="admin">Admin · manage people</button>' : ''}
@@ -421,12 +442,18 @@ function clearDemo(){
 function showSignIn(){
   const m = openModal(`
     <h2>Sign in</h2>
-    <p>We'll email you a link — no password needed. New here? The same link creates your account.</p>
+    <p>New here? Signing in creates your account.</p>
+    ${googleEnabled ? `<button type="button" class="google" id="googleBtn"><span class="g">G</span> Continue with Google</button>
+      <div class="or">or get a sign-in link by email</div>` : ''}
     <form id="signinForm">
       <input type="email" id="email" placeholder="you@example.com" required autocomplete="email">
       <div class="actions"><button type="button" class="ghost" id="cancelBtn">Cancel</button><button class="primary" id="sendBtn">Email me a link</button></div>
     </form>`);
   $('cancelBtn').onclick = closeModal;
+  if ($('googleBtn')) $('googleBtn').onclick = async () => {
+    const { error } = await sb.auth.signInWithOAuth({ provider:'google', options:{ redirectTo: location.origin + location.pathname } });
+    if (error) toast(error.message);
+  };
   $('signinForm').onsubmit = async e => {
     e.preventDefault();
     const email = $('email').value.trim();
@@ -439,32 +466,181 @@ function showSignIn(){
   };
 }
 
+const PRIVACY_NOTE = `Your goals are encrypted on this device before they're saved, so nobody else can read them —
+  not other people using the planner, and not the app's admin. The admin can see your name and email to manage accounts.`;
+
+const passFields = (label = 'Planner passphrase') => `
+  <label class="lab" for="pp1">${label}</label>
+  <input type="password" id="pp1" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters">
+  <label class="lab" for="pp2">Type it again</label>
+  <input type="password" id="pp2" required minlength="8" autocomplete="new-password">`;
+function readPass(){
+  const a = $('pp1').value, b = $('pp2').value;
+  if (a.length < 8) { toast('Use at least 8 characters.'); return null; }
+  if (a !== b) { toast("The two passphrases don't match."); return null; }
+  return a;
+}
+const busy = (btn, text) => { btn.disabled = true; btn.dataset.label = btn.textContent; btn.textContent = text; };
+const unbusy = btn => { btn.disabled = false; btn.textContent = btn.dataset.label; };
+
 function showOnboarding(){
   openModal(`
     <h2>Welcome</h2>
-    <p>Let's set up your ${YEAR}. Your goals are private — only you can see them.</p>
+    <p>Let's set up your ${YEAR}.</p>
     <form id="onbForm">
       <label class="lab" for="onbName">Your name</label>
       <input type="text" id="onbName" required maxlength="40" placeholder="What should we call you?">
       <label class="lab" for="onbTag">Theme for the year (optional)</label>
       <input type="text" id="onbTag" maxlength="60" placeholder="${TAGLINE_HINT}">
-      <p style="margin-top:4px">You'll start with 3 example goals to show how it works — clear them whenever you're ready.</p>
+      ${passFields()}
+      <p class="fine">${PRIVACY_NOTE}</p>
+      <p class="fine">You'll start with 3 example goals to show how it works — clear them whenever you're ready.</p>
       <div class="actions"><button class="primary" id="onbBtn">Start planning</button></div>
     </form>`, {closable:false});
   $('onbForm').onsubmit = async e => {
     e.preventDefault();
-    const seed = demoData();
-    state.profile = {displayName:$('onbName').value.trim(), tagline:$('onbTag').value.trim() || DEFAULT_TAGLINE, activeLimit:4};
-    state.categories = seed.categories; state.goals = seed.goals;
-    $('onbBtn').disabled = true; $('onbBtn').textContent = 'Setting up…';
+    const pass = readPass(); if (!pass) return;
+    busy($('onbBtn'), 'Setting up…');
     try {
-      await store.saveProfile(state.profile);
+      const k = await createKeys(pass);
+      dataKey = k.key; await rememberKey(user.id, dataKey);
+      state.profile = {displayName:$('onbName').value.trim(), tagline:$('onbTag').value.trim() || DEFAULT_TAGLINE, activeLimit:4};
+      await store.saveProfile(state.profile, {dek_pass:k.dekPass, dek_recovery:k.dekRecovery});
+      profileRow = {dek_pass:k.dekPass, dek_recovery:k.dekRecovery};
+      const seed = demoData();
+      state.categories = seed.categories; state.goals = seed.goals;
       await store.replaceAll(state);
-      closeModal(); render();
-      toast(`Welcome, ${state.profile.displayName}!`);
+      showRecoveryKey(k.recoveryKey, () => { render(); toast(`Welcome, ${state.profile.displayName}!`); });
     } catch (err) {
-      console.error(err); toast("Couldn't set up your planner — please try again.");
-      $('onbBtn').disabled = false; $('onbBtn').textContent = 'Start planning';
+      console.error(err); toast("Couldn't set up your planner — please try again."); unbusy($('onbBtn'));
+    }
+  };
+}
+
+// Accounts created before encryption: choose a passphrase, then existing goals get encrypted.
+function showSetupEncryption(){
+  openModal(`
+    <h2>Lock your goals</h2>
+    <p>The planner now encrypts goals so only you can read them. Choose a passphrase to finish.</p>
+    <form id="encForm">
+      ${passFields()}
+      <p class="fine">${PRIVACY_NOTE}</p>
+      <div class="actions"><button class="primary" id="encBtn">Encrypt my goals</button></div>
+    </form>`, {closable:false});
+  $('encForm').onsubmit = async e => {
+    e.preventDefault();
+    const pass = readPass(); if (!pass) return;
+    busy($('encBtn'), 'Encrypting…');
+    try {
+      const k = await createKeys(pass);
+      await store.saveKeys({dek_pass:k.dekPass, dek_recovery:k.dekRecovery});
+      profileRow = {...profileRow, dek_pass:k.dekPass, dek_recovery:k.dekRecovery};
+      dataKey = k.key; await rememberKey(user.id, dataKey);
+      showRecoveryKey(k.recoveryKey, loadGoals);
+    } catch (err) {
+      console.error(err); toast("Couldn't set that up — please try again."); unbusy($('encBtn'));
+    }
+  };
+}
+
+function showRecoveryKey(key, then){
+  openModal(`
+    <h2>Save your recovery key</h2>
+    <p>If you forget your passphrase, this key is the only way back into your goals. Nobody can reset it for you — that's what keeps them private.</p>
+    <div class="rkey" id="rkey">${key}</div>
+    <div class="actions" style="justify-content:flex-start;margin:0 0 14px">
+      <button type="button" class="ghost" id="copyKey">Copy</button><button type="button" class="ghost" id="dlKey">Download as a file</button></div>
+    <label class="choice"><input type="checkbox" id="savedKey"><span>I've saved my recovery key somewhere safe<small>A password manager is ideal.</small></span></label>
+    <div class="actions"><button class="primary" id="doneKey" disabled>Continue</button></div>`, {closable:false});
+  $('copyKey').onclick = () => navigator.clipboard.writeText(key).then(() => toast('Copied.'));
+  $('dlKey').onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([`${YEAR} Planner — recovery key\n\nAccount: ${user.email}\nRecovery key: ${key}\n\nUse this if you forget your planner passphrase. Keep it private.\n`], {type:'text/plain'}));
+    a.download = `${YEAR}-planner-recovery-key.txt`; a.click();
+  };
+  $('savedKey').onchange = e => { $('doneKey').disabled = !e.target.checked; };
+  $('doneKey').onclick = () => { closeModal(); then(); };
+}
+
+function showUnlock(){
+  openModal(`
+    <h2>Unlock your planner</h2>
+    <p>Enter your planner passphrase. You only need to do this once on each device.</p>
+    <form id="unlockForm">
+      <input type="password" id="unlockPass" required autocomplete="current-password" placeholder="Planner passphrase">
+      <label class="check"><input type="checkbox" id="remember" checked> Remember on this device</label>
+      <div class="actions" style="justify-content:space-between">
+        <button type="button" class="ghost" id="useRecovery">Forgot it? Use recovery key</button>
+        <button class="primary" id="unlockBtn">Unlock</button></div>
+    </form>`);
+  $('useRecovery').onclick = showRecoveryUnlock;
+  $('unlockForm').onsubmit = async e => {
+    e.preventDefault();
+    busy($('unlockBtn'), 'Unlocking…');
+    try { dataKey = await unlockWithPassphrase($('unlockPass').value, profileRow.dek_pass); }
+    catch { unbusy($('unlockBtn')); return toast("That passphrase didn't work."); }
+    if ($('remember').checked) await rememberKey(user.id, dataKey);
+    closeModal(); loadGoals();
+  };
+}
+
+function showRecoveryUnlock(){
+  openModal(`
+    <h2>Use your recovery key</h2>
+    <p>Enter the recovery key you saved when you set up your planner. Then you'll choose a new passphrase.</p>
+    <form id="recForm">
+      <input type="text" id="recKey" required autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-…" style="font-family:ui-monospace,Menlo,monospace">
+      <div class="actions"><button type="button" class="ghost" id="backBtn">Back</button><button class="primary" id="recBtn">Continue</button></div>
+    </form>`);
+  $('backBtn').onclick = showUnlock;
+  $('recForm').onsubmit = async e => {
+    e.preventDefault();
+    const recoveryKey = $('recKey').value;
+    busy($('recBtn'), 'Checking…');
+    try { await unlockWithRecoveryKey(recoveryKey, profileRow.dek_recovery); }
+    catch { unbusy($('recBtn')); return toast("That recovery key didn't work."); }
+    openModal(`
+      <h2>Choose a new passphrase</h2>
+      <p>Your recovery key worked. Pick a new passphrase for everyday use — your recovery key stays the same.</p>
+      <form id="newPassForm">${passFields('New passphrase')}
+        <div class="actions"><button class="primary" id="newPassBtn">Save and unlock</button></div></form>`, {closable:false});
+    $('newPassForm').onsubmit = async ev => {
+      ev.preventDefault();
+      const pass = readPass(); if (!pass) return;
+      busy($('newPassBtn'), 'Saving…');
+      try {
+        const r = await rewrapPassphrase({recoveryKey, dekRecovery:profileRow.dek_recovery, newPassphrase:pass});
+        await store.saveKeys({dek_pass:r.dekPass});
+        profileRow.dek_pass = r.dekPass; dataKey = r.key; await rememberKey(user.id, dataKey);
+        closeModal(); loadGoals(); toast('New passphrase saved.');
+      } catch (err) { console.error(err); toast("Couldn't save that — please try again."); unbusy($('newPassBtn')); }
+    };
+  };
+}
+
+function showChangePassphrase(){
+  openModal(`
+    <h2>Change passphrase</h2>
+    <p>Your goals stay as they are; only the passphrase that unlocks them changes. Your recovery key keeps working.</p>
+    <form id="chgForm">
+      <label class="lab" for="oldPass">Current passphrase</label>
+      <input type="password" id="oldPass" required autocomplete="current-password">
+      ${passFields('New passphrase')}
+      <div class="actions"><button type="button" class="ghost" id="cancelBtn">Cancel</button><button class="primary" id="chgBtn">Change</button></div>
+    </form>`);
+  $('cancelBtn').onclick = closeModal;
+  $('chgForm').onsubmit = async e => {
+    e.preventDefault();
+    const pass = readPass(); if (!pass) return;
+    busy($('chgBtn'), 'Saving…');
+    try {
+      const r = await rewrapPassphrase({oldPassphrase:$('oldPass').value, dekPass:profileRow.dek_pass, newPassphrase:pass});
+      await store.saveKeys({dek_pass:r.dekPass});
+      profileRow.dek_pass = r.dekPass; dataKey = r.key; await rememberKey(user.id, dataKey);
+      closeModal(); toast('Passphrase changed.');
+    } catch (err) {
+      unbusy($('chgBtn'));
+      toast(err?.name === 'OperationError' ? "Your current passphrase isn't right." : "Couldn't change it — please try again.");
     }
   };
 }
@@ -539,7 +715,9 @@ document.addEventListener('click', e => {
     case 'profile': return showProfile();
     case 'export': return exportBackup();
     case 'import': return $('importFile').click();
-    case 'signout': return sb.auth.signOut();
+    case 'signout': return signOut();
+    case 'unlock': return showUnlock();
+    case 'passphrase': return showChangePassphrase();
     case 'admin': location.href = 'admin.html'; return;
   }
 });
@@ -565,16 +743,50 @@ async function startDemo(){
   render();
 }
 
+function showLocked(){
+  $('main').innerHTML = `<div class="road"><div class="empty"><h3>Your planner is locked</h3>
+    <div>Your goals are encrypted. Enter your passphrase to see them.</div>
+    <button class="primary" data-act="unlock">Unlock</button></div></div>`;
+}
+
+async function loadGoals(){
+  $('main').innerHTML = '<div class="loading">Unlocking your year…</div>';
+  const data = await store.load();
+  state.categories = data.categories; state.goals = data.goals;
+  render();
+  // Anything saved before encryption existed gets encrypted now.
+  const plainCats = data.categories.filter(c => c.plain), plainGoals = data.goals.filter(g => g.plain);
+  plainCats.forEach(c => { delete c.plain; saveCat(c); });
+  plainGoals.forEach(g => { delete g.plain; saveGoal(g); });
+  if (plainCats.length || plainGoals.length) toast('Encrypting your existing goals…');
+}
+
+async function signOut(){
+  if (user) await forgetKey(user.id);
+  await sb.auth.signOut();
+}
+
 async function startUser(u){
-  mode = 'user'; user = u; store = SupabaseStore(u);
+  mode = 'user'; user = u; store = SupabaseStore(u); dataKey = null;
   closeModal(); closeDrawer();
   $('main').innerHTML = '<div class="loading">Loading your year…</div>';
   try {
-    const [loaded, adm] = await Promise.all([store.load(), sb.rpc('is_admin')]);
+    const [row, adm] = await Promise.all([store.loadProfile(), sb.rpc('is_admin')]);
     isAdmin = adm.data === true;
-    state = {...loaded, profile: loaded.profile || {displayName:'', tagline:DEFAULT_TAGLINE, activeLimit:4}};
-    render();
-    if (!loaded.profile) showOnboarding();
+    profileRow = row;
+    state = {
+      profile: row ? {displayName:row.display_name, tagline:row.tagline, activeLimit:row.active_limit} : {displayName:'', tagline:DEFAULT_TAGLINE, activeLimit:4},
+      categories: [], goals: [],
+    };
+    renderHeader(); renderBanners(); renderWho();
+    if (!row) { showLocked(); return showOnboarding(); }
+    if (!row.dek_pass) { showLocked(); return showSetupEncryption(); }
+    dataKey = await recallKey(u.id);
+    if (dataKey) {
+      try { return await loadGoals(); }
+      catch (err) { if (err?.name !== 'OperationError') throw err; dataKey = null; await forgetKey(u.id); }   // stale key on this device
+    }
+    showLocked(); showUnlock();
   } catch (err) {
     console.error(err);
     $('main').innerHTML = `<div class="empty"><h3>Couldn't load your planner</h3><div>${esc(err.message || 'Check your connection.')}</div>
