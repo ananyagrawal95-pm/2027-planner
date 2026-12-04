@@ -47,7 +47,7 @@ function render(){
     <div class="stat"><b>${active}</b><span>Signed in · 7 days</span></div>
     <div class="stat"><b>${newThisWeek}</b><span>New · 7 days</span></div>`;
 
-  $('main').innerHTML = `<p class="sub" style="margin:0 0 12px">Goals are end-to-end encrypted — this page can't see them, and neither can you.</p><div class="road"><table class="users">
+  $('main').innerHTML = `<p class="sub" style="margin:0 0 12px">Goals are end-to-end encrypted — this page can't see them, and neither can you.</p><div class="road admin-scroll"><table class="users">
     <thead><tr><th>Name</th><th>Email</th><th>Joined</th><th>Last sign-in</th><th></th></tr></thead>
     <tbody>${users.map(u => `<tr>
       <td>${u.display_name ? esc(u.display_name) : '<span class="ex">not set up yet</span>'}${u.is_admin ? ' <span class="chip active">Admin</span>' : ''}</td>

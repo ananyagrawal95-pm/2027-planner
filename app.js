@@ -265,7 +265,7 @@ function renderRoadmap(){
     todayPct = (now.getMonth() + (now.getDate() - 1) / dim) / 12 * 100;
   }
   let html = `<div class="road"><div class="grid">
-    <div></div><div class="months">${MONTHS.map(m => `<div>${m}</div>`).join('')}</div>
+    <div class="corner"></div><div class="months">${MONTHS.map(m => `<div><span class="m-long">${m}</span><span class="m-short">${m[0]}</span></div>`).join('')}</div>
     <div class="rowlabel" title="Goals planned or active in each month">Load</div>
     <div class="load">${load.map(n => `<div class="${n > limit() ? 'over' : ''}" title="${n} goals running${n > limit() ? ' — more than your limit of ' + limit() : ''}">${'<i></i>'.repeat(Math.min(n, 5))} ${n}</div>`).join('')}</div>`;
 
@@ -750,6 +750,7 @@ function showLocked(){
 }
 
 async function loadGoals(){
+  lastFetch = Date.now();
   $('main').innerHTML = '<div class="loading">Unlocking your year…</div>';
   const data = await store.load();
   state.categories = data.categories; state.goals = data.goals;
@@ -805,5 +806,21 @@ async function boot(){
   const { data:{ session } } = await sb.auth.getSession();
   if (!session && !started) await startDemo();
 }
+
+// Keep phone and laptop in step: when you come back to the planner, quietly fetch the latest
+// (only when nothing is mid-save or open for editing, at most every 30 seconds).
+let lastFetch = 0;
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || mode !== 'user' || !dataKey) return;
+  if (timers.size || inflight || openId || $('modal').classList.contains('open')) return;
+  if (Date.now() - lastFetch < 30_000) return;
+  lastFetch = Date.now();
+  try {
+    const data = await store.load();
+    if (timers.size || inflight || openId) return;   // you started editing while it loaded
+    state.categories = data.categories; state.goals = data.goals;
+    render();
+  } catch (err) { console.warn('Refresh skipped:', err); }
+});
 
 boot();

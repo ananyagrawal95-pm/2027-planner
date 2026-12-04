@@ -194,3 +194,88 @@ header{align-items:stretch}
 .or{text-align:center;color:var(--muted);font-size:12px;margin:14px 0 12px;display:flex;align-items:center;gap:10px}
 .or::before,.or::after{content:'';flex:1;height:1px;background:var(--line)}
 .modal{max-height:calc(100vh - 32px);overflow-y:auto}
+
+/* ================= phones & small screens ================= */
+.m-short{display:none}
+.admin-scroll{overflow-x:auto}
+@media (hover: none){
+  /* no hover on touch screens: keep hover-only controls visible */
+  .card .cover .edit{opacity:1}
+  .ms .x{opacity:.6}
+}
+@media (max-width: 720px){
+  .wrap{padding:20px 16px 60px}
+  header{position:relative;flex-direction:column;align-items:stretch;gap:14px;margin-bottom:18px}
+  h1{font-size:46px}
+  h1 em{display:block;margin:6px 0 0;font-size:20px}
+  .sub{font-size:14px;margin-top:4px}
+  .hright{display:contents}
+  .hright .who{position:absolute;top:0;right:0;min-height:0}
+  .stats{justify-content:flex-start;gap:20px}
+  .stat{text-align:left}
+  .stat b{font-size:24px}
+  .stat.limit input{font-size:24px;width:36px}
+  .stat span{font-size:10px}
+
+  .banner{padding:10px 12px}
+  .banner span{font-size:14px}
+  .banner .primary{width:100%}
+
+  nav{gap:4px;margin-bottom:14px}
+  .tab{padding:6px 10px}
+  #addGoal{white-space:nowrap;padding:7px 12px}
+
+  /* roadmap: each goal gets its own line, with its bar underneath across the year */
+  .road{padding:14px 12px 16px;border-radius:14px}
+  .grid{grid-template-columns:minmax(0,1fr)}
+  .corner{display:none}
+  .m-long{display:none}
+  .m-short{display:inline}
+  .months{font-size:10px;letter-spacing:0}
+  .months div{padding:2px 0 4px;text-align:center}
+  .rowlabel{font-size:10px;margin-top:2px}
+  .load div{padding:0;justify-content:center;font-size:12px}
+  .load i{display:none}
+  .cathead{margin:16px 0 2px;font-size:17px}
+  .glabel{padding:8px 2px 2px;font-size:14px}
+  .glabel:hover{background:none}
+  .track{height:26px;margin-bottom:4px}
+  .bar{top:4px;bottom:4px}
+  .unsched{left:2px}
+  .legend{gap:8px 14px;font-size:11px}
+
+  .cards{grid-template-columns:minmax(0,1fr);gap:14px}
+  .card .cover{height:76px;padding:14px}
+  .card h3{font-size:21px}
+
+  /* goal editor slides up full-screen */
+  .drawer{width:100%;padding:22px 18px 40px;border-left:none}
+  .drawer .title{font-size:24px}
+
+  .modal{padding:22px 18px}
+  .modal h2{font-size:24px}
+  .modal .actions{flex-wrap:wrap}
+  .modal .actions .ghost{flex:1 1 auto}
+  .menu{right:0;min-width:220px}
+  .toast{max-width:calc(100% - 32px);bottom:20px}
+
+  /* iOS zooms the page into any input under 16px — keep inputs at 16px */
+  input, select, textarea{font-size:16px !important}
+
+  table.users th:nth-child(3), table.users td:nth-child(3){display:none}
+  table.users td, table.users th{padding:10px 6px}
+}
+@media (max-width: 720px){
+  .stat.limit input{font-size:24px !important}
+  .legend span:last-child{display:block}
+}
+/* the closed editor sits off-screen to the right; never let it widen the page */
+html, body{overflow-x:hidden}
+.drawer{visibility:hidden;transition:transform .25s ease, visibility 0s linear .25s}
+.drawer.open{visibility:visible;transition:transform .25s ease}
+@media (max-width: 720px){
+  .card .cover{height:auto;min-height:76px;flex-wrap:wrap;align-items:flex-end;gap:6px 10px}
+  .card h3{flex:1 1 auto}
+  .card .cover .edit{font-size:10px;padding:3px 8px;margin-left:4px}
+}
+@media (max-width: 720px){ .drawer .title{font-size:24px !important} }
