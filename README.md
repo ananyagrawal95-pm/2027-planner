@@ -2,7 +2,7 @@
 
 A personal roadmap for a year of goals, designed around one problem: **having too many goals, starting all of them, and finishing few.**
 
-**[Live demo →](https://ananyagrawal95-pm.github.io/2027-planner/)** (loads with sample goals; anything you change stays in your own browser)
+**[Live app →](https://ananyagrawal95-pm.github.io/2027-planner/)** Explore the demo signed out, or sign in with your email to plan your own year.
 
 ![Roadmap view](screenshots/roadmap.png)
 
@@ -22,25 +22,40 @@ So this planner is built around three ideas:
 - **Categories view:** a card per life area with overall progress (the basis for per-category vision boards)
 - **Goal editor:** a side drawer for dates, status, done-criteria, milestones and notes
 - **Active-goal limit:** enforced when you change a goal's status
+- **Accounts:** passwordless email sign-in; each person gets a private planner with their name and a theme for the year
+- **Private by design:** Postgres Row Level Security means people can only read or change their own rows
+- **Examples for new users:** 3 example goals and a one-click "clear examples" button
 - **Back up / Restore:** export and import all data as JSON
 
 ![Categories view](screenshots/categories.png)
 
 ## Tech
 
-- A single `index.html` file in vanilla HTML, CSS and JavaScript: no framework, no build step
-- Data is saved in the browser with `localStorage`
-- Hosted on GitHub Pages
+- **Frontend:** vanilla HTML, CSS and JavaScript (ES modules), no framework and no build step
+- **Backend:** [Supabase](https://supabase.com): Postgres database, magic-link auth, Row Level Security ([schema](supabase/schema.sql))
+- **Saving:** the UI updates instantly; changes save in the background in order, with typing debounced
+- **Hosting:** GitHub Pages
+- **Signed-out demo:** runs entirely in the browser with `localStorage`
 
 ## Roadmap
 
 - [ ] Vision boards: images per category
 - [ ] Collections inside categories, e.g. a recipe log under Kitchen
 - [ ] Monthly review: a guided check-in on each active goal
-- [ ] Backend with login (Supabase) for private, synced data across devices
+- [x] Backend with login (Supabase) for private, synced data across devices
 - [ ] Mobile layout
 - [ ] Macro analysis for logged recipes
 
 ## Run it locally
 
-Clone the repo and open `index.html` in a browser.
+```bash
+python3 -m http.server 8427
+```
+
+Then open http://localhost:8427. A local server is needed because the app uses ES modules.
+
+To use your own backend:
+1. Create a Supabase project.
+2. Run `supabase/schema.sql` in its SQL Editor.
+3. Add your site's URL under Authentication → URL Configuration.
+4. Put the project URL and publishable key in `config.js`.
