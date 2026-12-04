@@ -9,7 +9,7 @@
 create table if not exists public.profiles (
   id            uuid primary key references auth.users (id) on delete cascade,
   display_name  text not null default '',
-  tagline       text not null default 'the year of finishing',
+  tagline       text not null default '',
   active_limit  int  not null default 4 check (active_limit between 1 and 20),
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now()

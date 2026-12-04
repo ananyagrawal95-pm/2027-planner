@@ -7,7 +7,8 @@ const STATUSES = ['someday','planned','active','done','dropped'];
 const STATUS_LABEL = {someday:'Someday', planned:'Planned', active:'Active', done:'Done', dropped:'Dropped'};
 const PALETTE = ['#c0673f','#7d9a78','#c9a043','#8e6a8a','#5f7a96','#c98b86','#6b8f8a','#a3784f'];
 const BOLD = {'#c0673f':'#e0491b','#7d9a78':'#2e9e4a','#c9a043':'#f0a500','#8e6a8a':'#9b2fae','#5f7a96':'#1f6fd1','#c98b86':'#e8457a','#6b8f8a':'#0f9b8e','#a3784f':'#c2621a'};
-const DEFAULT_TAGLINE = 'the year of finishing';
+const DEFAULT_TAGLINE = '';
+const TAGLINE_HINT = 'e.g. the year of finishing';
 const DEMO_KEY = 'planner-2027-demo';
 
 const bold = c => BOLD[c] || c;
@@ -172,11 +173,15 @@ function closeModal(){ $('modal').classList.remove('open'); $('modalVeil').class
 function renderHeader(){
   const p = state.profile;
   $('owner').textContent = mode === 'user' ? (p.displayName ? `${p.displayName}’s planner` : '') : 'Demo';
-  $('tagline').textContent = p.tagline || DEFAULT_TAGLINE;
+  $('tagline').textContent = p.tagline || '';
 
   const now = new Date(), start = new Date(YEAR, 0, 1);
-  $('countdown').textContent = now < start ? `begins in ${Math.ceil((start - now) / 864e5)} days — plan it now`
-    : now.getFullYear() === YEAR ? `${MONTHS[now.getMonth()]} · ${Math.ceil((new Date(YEAR + 1, 0, 1) - now) / 864e5)} days left`
+  // Count calendar days from today (not hours), so it changes once a day at midnight.
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const daysTo = d => Math.round((d - today) / 864e5);
+  const plural = n => `${n} day${n === 1 ? '' : 's'}`;
+  $('countdown').textContent = now < start ? `${plural(daysTo(start))} until ${YEAR} — plan it now`
+    : now.getFullYear() === YEAR ? `${MONTHS[now.getMonth()]} · ${plural(daysTo(new Date(YEAR + 1, 0, 1)))} left this year`
     : 'a look back';
 
   const by = s => state.goals.filter(g => g.status === s).length;
@@ -439,8 +444,8 @@ function showOnboarding(){
     <form id="onbForm">
       <label class="lab" for="onbName">Your name</label>
       <input type="text" id="onbName" required maxlength="40" placeholder="What should we call you?">
-      <label class="lab" for="onbTag">Your theme for the year</label>
-      <input type="text" id="onbTag" maxlength="60" value="${DEFAULT_TAGLINE}">
+      <label class="lab" for="onbTag">Theme for the year (optional)</label>
+      <input type="text" id="onbTag" maxlength="60" placeholder="${TAGLINE_HINT}">
       <p style="margin-top:4px">You'll start with 3 example goals to show how it works — clear them whenever you're ready.</p>
       <div class="actions"><button class="primary" id="onbBtn">Start planning</button></div>
     </form>`, {closable:false});
@@ -469,8 +474,8 @@ function showProfile(){
     <form id="profForm">
       <label class="lab" for="pName">Name</label>
       <input type="text" id="pName" required maxlength="40" value="${esc(state.profile.displayName)}">
-      <label class="lab" for="pTag">Theme for the year</label>
-      <input type="text" id="pTag" maxlength="60" value="${esc(state.profile.tagline)}">
+      <label class="lab" for="pTag">Theme for the year (optional)</label>
+      <input type="text" id="pTag" maxlength="60" value="${esc(state.profile.tagline)}" placeholder="${TAGLINE_HINT}">
       <div class="actions"><button type="button" class="ghost" id="cancelBtn">Cancel</button><button class="primary">Save</button></div>
     </form>`);
   $('cancelBtn').onclick = closeModal;
