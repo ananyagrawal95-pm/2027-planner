@@ -279,3 +279,4 @@ html, body{overflow-x:hidden}
   .card .cover .edit{font-size:10px;padding:3px 8px;margin-left:4px}
 }
 @media (max-width: 720px){ .drawer .title{font-size:24px !important} }
+.banner .hint-inline{font-family:var(--sans);font-style:normal;font-size:13px;color:var(--muted)}

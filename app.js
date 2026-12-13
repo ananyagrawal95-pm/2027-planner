@@ -23,9 +23,16 @@ let sb = null;
 if (configured) {
   const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
   sb = createClient(SUPABASE_URL, SUPABASE_KEY);
-  // Show "Continue with Google" only once it's switched on in Supabase.
-  fetch(`${SUPABASE_URL}/auth/v1/settings`, {headers:{apikey:SUPABASE_KEY}})
-    .then(r => r.json()).then(s => { googleEnabled = !!s.external?.google; }).catch(() => {});
+}
+// Is Google sign-in switched on in Supabase? Show the button unless Supabase says it's off,
+// so a slow or failed check (e.g. while the project is waking up) never hides it.
+async function checkGoogle(){
+  if (!sb) return false;
+  try {
+    const r = await fetch(`${SUPABASE_URL}/auth/v1/settings`, {headers:{apikey:SUPABASE_KEY}, signal:AbortSignal.timeout(4000)});
+    const s = await r.json();
+    return s.external?.google !== false;
+  } catch { return true; }
 }
 
 /* ================= app state ================= */
@@ -39,7 +46,7 @@ let newCatColor = PALETTE[5];
 let isAdmin = false;
 let dataKey = null;         // this person's decryption key, once unlocked (never leaves the browser)
 let profileRow = null;      // raw profile row, including the wrapped keys
-let googleEnabled = false;
+let googleEnabled = true;
 
 const cat = id => state.categories.find(c => c.id === id) || {name:'—', color:'#999'};
 const goal = id => state.goals.find(g => g.id === id);
@@ -221,7 +228,7 @@ function renderBanners(){
   let html = '';
   if (mode === 'demo') {
     html += `<div class="banner"><span>You're exploring a demo — changes only stay in this browser.</span>
-      ${configured ? '<button class="primary" data-act="signin">Sign in to plan your own year</button>' : ''}</div>`;
+      ${configured ? '<span class="hint-inline">Sign in at the top right to plan your own year.</span>' : ''}</div>`;
   } else if (state.goals.some(g => g.isDemo)) {
     html += `<div class="banner soft"><span>These are example goals to show how it works. Make it yours:</span>
       <button class="primary" data-act="clear-demo">Clear examples &amp; start fresh</button></div>`;
@@ -439,7 +446,8 @@ function clearDemo(){
 }
 
 /* ================= modals: sign in, onboarding, profile ================= */
-function showSignIn(){
+async function showSignIn(){
+  googleEnabled = await checkGoogle();
   const m = openModal(`
     <h2>Sign in</h2>
     <p>New here? Signing in creates your account.</p>
@@ -459,7 +467,7 @@ function showSignIn(){
     const email = $('email').value.trim();
     $('sendBtn').disabled = true; $('sendBtn').textContent = 'Sending…';
     const { error } = await sb.auth.signInWithOtp({ email, options:{ emailRedirectTo: location.origin + location.pathname } });
-    if (error) { toast(error.message); $('sendBtn').disabled = false; $('sendBtn').textContent = 'Email me a link'; return; }
+    if (error) { toast(/fetch/i.test(error.message) ? "Can't reach the server right now — try again in a minute." : error.message); $('sendBtn').disabled = false; $('sendBtn').textContent = 'Email me a link'; return; }
     m.innerHTML = `<h2>Check your inbox</h2><p>We sent a sign-in link to <b>${esc(email)}</b>. Open it on this device and you'll land back here, signed in.</p>
       <div class="actions"><button class="ghost" id="okBtn">Close</button></div>`;
     $('okBtn').onclick = closeModal;
