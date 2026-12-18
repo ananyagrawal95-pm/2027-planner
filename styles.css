@@ -148,7 +148,7 @@
 .modal.open{opacity:1;pointer-events:auto;transform:translate(-50%,-50%)}
 .modal h2{font-family:var(--serif);font-weight:400;font-size:28px;margin:0 0 6px}
 .modal p{color:var(--muted);margin:0 0 18px}
-.modal input[type=text],.modal input[type=email]{width:100%;border:1px solid var(--line);background:var(--paper);border-radius:10px;padding:10px 12px;margin-bottom:12px}
+.modal input[type=text],.modal input[type=email],.modal select{width:100%;border:1px solid var(--line);background:var(--paper);border-radius:10px;padding:10px 12px;margin-bottom:12px}
 .modal input:focus{outline:2px solid color-mix(in srgb, var(--ink) 25%, transparent);outline-offset:1px}
 .modal label.lab{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin-bottom:6px}
 .modal .choice{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px;cursor:pointer}

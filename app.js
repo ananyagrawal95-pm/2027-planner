@@ -500,6 +500,9 @@ function showOnboarding(){
       <input type="text" id="onbName" required maxlength="40" placeholder="What should we call you?">
       <label class="lab" for="onbTag">Theme for the year (optional)</label>
       <input type="text" id="onbTag" maxlength="60" placeholder="${TAGLINE_HINT}">
+      <label class="lab" for="onbLimit">How many goals at once?</label>
+      <select id="onbLimit">${[1,2,3,4,5,6,7,8,9,10].map(n => `<option value="${n}"${n === 4 ? ' selected' : ''}>${n}${n === 4 ? ' (suggested)' : ''}</option>`).join('')}</select>
+      <p class="fine">Fewer at once means more get finished. You can't start a new goal past this number until you finish or pause one. You can change it any time on your roadmap.</p>
       ${passFields()}
       <p class="fine">${PRIVACY_NOTE}</p>
       <p class="fine">You'll start with 3 example goals to show how it works — clear them whenever you're ready.</p>
@@ -512,7 +515,7 @@ function showOnboarding(){
     try {
       const k = await createKeys(pass);
       dataKey = k.key; await rememberKey(user.id, dataKey);
-      state.profile = {displayName:$('onbName').value.trim(), tagline:$('onbTag').value.trim() || DEFAULT_TAGLINE, activeLimit:4};
+      state.profile = {displayName:$('onbName').value.trim(), tagline:$('onbTag').value.trim() || DEFAULT_TAGLINE, activeLimit:parseInt($('onbLimit').value) || 4};
       await store.saveProfile(state.profile, {dek_pass:k.dekPass, dek_recovery:k.dekRecovery});
       profileRow = {dek_pass:k.dekPass, dek_recovery:k.dekRecovery};
       const seed = demoData();

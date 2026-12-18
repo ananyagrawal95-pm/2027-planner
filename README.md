@@ -25,7 +25,7 @@ Me first, then friends who asked for their own copy, synced across their devices
 
 ## Product decisions
 
-1. **A hard limit on active goals (default 4, adjustable 1–20).** People start a lot and then finish little, so the planner pushes a focused approach. Starting a goal over the limit is blocked with "Finish or pause one before starting this", not just warned about. Each person can change their own limit.
+1. **A hard limit on active goals (default 4, adjustable 1–20).** People start a lot and then finish little, so the planner pushes a focused approach. Starting a goal over the limit is blocked with "Finish or pause one before starting this", not just warned about. Each person picks their own limit when they sign up (4 is suggested) and can change it any time.
 2. **A timeline grouped by life area.** When you plan a year, you want to move forward in every area, not just one. Goals sit in rows by category (for example Health, Learning) across the 12 months, so you can check that at least one goal in each area is being worked on, instead of focusing on learning and ignoring fitness.
 3. **End-to-end encryption.** Once friends signed up, I could read everyone's goals as the owner. Goals are now encrypted with a key unlocked by each user's passphrase, so I can't.
 4. **New accounts start with 3 example goals, labelled "(example)",** so people see how it works before adding their own. A button clears them to start fresh.
