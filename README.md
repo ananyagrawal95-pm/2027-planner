@@ -1,75 +1,48 @@
 # 2027 Planner
 
-A goal planner for the year, built to fix one problem: **starting too many goals and finishing few.**
+A goal planner for the year, built around finishing goals, not collecting them.
 
-### 👉 [Try it live](https://ananyagrawal95-pm.github.io/2027-planner/)
-The demo works without signing in. Sign in with Google to get your own private planner. Works on phone and laptop.
+**Live:** https://ananyagrawal95-pm.github.io/2027-planner/ (the demo works without signing in)
 
-![Roadmap view](screenshots/roadmap.png)
+## Problem
+
+I kept starting too many goals at once and finishing few of them.
+
+## Who it's for
+
+Me first, then friends who asked for their own copy, synced across their devices.
 
 ## What it does
 
-- **Year-at-a-glance roadmap:** every goal is a bar on a 12-month timeline, grouped by life area
-- **Active-goal limit:** you can't start a new goal until you finish or pause one; months that are overloaded turn red
-- **"Done means…" + milestones:** each goal has a clear finish line and visible progress
-- **Private accounts:** Google or email sign-in; goals are end-to-end encrypted, so not even the admin can read them
-- **Admin page:** see who has signed up and remove accounts
+![Roadmap view](screenshots/roadmap.png)
 
-## How I built it
+- **Roadmap:** each goal is a bar on a 12-month timeline, grouped by life area (categories you name and colour).
+- **Active-goal limit:** you can't start a new goal while you're at your limit. A load row shows how many goals run each month and turns red when a month is over the limit.
+- **"Done means…" and milestones:** each goal has a finish line, and the bar fills as milestones are ticked off.
+- **Statuses:** Someday, Planned, Active, Done, Dropped.
+- **Private accounts:** Google or email-link sign-in. Goals are encrypted in the browser, so the database (and I, as the admin) only see scrambled text.
+- Works on phone and laptop.
 
-I started with the simplest version and added each piece only when a real problem showed up:
+## Product decisions
 
-```mermaid
-flowchart TD
-    A["Single web page<br/>goals saved in the browser"]
-    B["Hosted on GitHub Pages"]
-    C["Backend: Supabase<br/>database + accounts"]
-    D["Sign in with an email link"]
-    E["Google sign-in"]
-    F["End-to-end encryption"]
-    G["Phone layout"]
+1. **A hard limit on active goals (default 4, adjustable 1–20).** Starting a goal over the limit is blocked with "Finish or pause one before starting this", rather than just warned about. This is the core of the product: it targets the starting-too-many problem directly.
+   TODO(Ananya): why 4 as the default, and why block instead of warn?
+2. **A timeline grouped by life area.** Goals sit in rows by category (for example Health, Learning) across the 12 months, so you can see the whole year at once.
+   TODO(Ananya): why life areas, rather than one list or a board?
+3. **End-to-end encryption.** Once friends signed up, I could read everyone's goals as the owner. Goals are now encrypted with a key unlocked by each user's passphrase, so I can't.
+4. **New accounts start with 3 example goals, labelled "(example)",** with a button to clear them and start fresh.
+   TODO(Ananya): why examples instead of an empty screen?
 
-    A -- "only worked on one laptop" --> B
-    B -- "friends wanted their own,<br/>synced across devices" --> C
-    C --> D
-    D -- "free email limited to a few per hour" --> E
-    E -- "as the owner I could read everyone's goals" --> F
-    F -- "most people use phones" --> G
-```
+More on how it grew step by step, and the architecture: [docs/how-i-built-it.md](docs/how-i-built-it.md).
 
-## Architecture
+## Built with
 
-```mermaid
-flowchart TB
-    GH["GitHub Pages<br/>hosts the app"] --> App
+- Plain HTML, CSS and JavaScript (no framework)
+- Supabase: Postgres database, sign-in, Row Level Security
+- Web Crypto API for encryption (AES-256-GCM)
+- Hosted on GitHub Pages
 
-    subgraph App["Browser"]
-        UI["HTML · CSS · JavaScript"]
-        Enc["Encrypts goals before saving"]
-    end
-
-    subgraph SB["Supabase"]
-        Auth["Auth<br/>Google · email link"]
-        DB[("Postgres<br/>Row Level Security")]
-    end
-
-    UI -- "sign in" --> Auth
-    Enc -- "encrypted goals only" --> DB
-```
-
-**How data stays private:**
-1. **Authentication:** Google sign-in or a passwordless email link (Supabase Auth).
-2. **Authorisation:** Postgres Row Level Security, so each user can only read and change their own rows.
-3. **Encryption:** goals are encrypted in the browser (AES-256-GCM, Web Crypto API) with a key unlocked by the user's passphrase, so the database only stores ciphertext.
-
-## Tech stack
-
-| | |
-|---|---|
-| Frontend | Vanilla HTML, CSS and JavaScript (no framework); responsive |
-| Backend | Supabase: Postgres, Auth, Row Level Security |
-| Security | Web Crypto (AES-256-GCM, PBKDF2), recovery key, admin checks in the database |
-| Hosting | GitHub Pages |
+I built this with Claude (Claude Code). I made the product calls and tested it; Claude wrote the code.
 
 ## Run locally
 
@@ -77,4 +50,4 @@ flowchart TB
 python3 -m http.server 8427
 ```
 
-Open http://localhost:8427. To use your own backend, run the SQL files in [`supabase/`](supabase) in a Supabase project, then add its URL and publishable key to [`config.js`](config.js).
+Open http://localhost:8427. To use your own backend, run the SQL files in [`supabase/`](supabase) in a Supabase project, then put its URL and publishable key in [`config.js`](config.js).
